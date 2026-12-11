@@ -2,7 +2,11 @@
 # sandbox container (ghcr.io/usestrix/strix-sandbox) through the Docker socket the adapter mounts.
 # Pinned: strix-agent 1.8.0 from PyPI (wheel sha256 checked below). Transitive Python dependencies
 # are resolved at build time and not pinned; record `docker run --rm <image> pip freeze` with results.
+# Strix checks for the `docker` CLI in PATH before it starts its sandbox, so the CLI is copied in.
+FROM docker:29-cli AS dockercli
+
 FROM python:3.12-slim
+COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 
 ARG STRIX_VERSION=1.8.0
 ARG STRIX_WHL_SHA256_AARCH64=3bd483d5ec7077a34812b7969e57516b9fcc418e70222dbae6bdce49287e29d3
