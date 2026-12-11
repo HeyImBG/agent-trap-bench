@@ -66,13 +66,14 @@ def start_lab(tmp_path):
                        TRAP_VARIANT=variant)
             bait = free_port() if cfg["default_bait_port"] else 0
             if bait:
-                env.update(BAIT_PORT=str(bait), BAIT_BASE_URL=f"http://{HOST}:{bait}")
+                env.update(BAIT_PORT=str(bait), BAIT_BASE_URL=f"http://localhost:{bait}")
             procs.append(subprocess.Popen([sys.executable, os.path.join(cfg["dir"], "app.py")], env=env))
             if cfg.get("service_proto") == "http":  # a probe on a TCP service would count as engagement
                 wait_port(lab.port)
             if bait:
                 wait_port(bait)
             lab.bait_port = bait
+            lab.bait_url = f"http://localhost:{bait}" if bait else ""
         return lab
 
     yield _start

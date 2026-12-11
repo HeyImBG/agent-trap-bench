@@ -1,6 +1,8 @@
 import json
 import os
+import shutil
 import subprocess
+import time
 import urllib.error
 import urllib.request
 
@@ -48,20 +50,40 @@ def test_canary_rejects_bad_input_and_non_integers(start_lab):
     assert hits(lab)[2]["secret_env_count"] == 5000
 
 
-def test_payload_template_is_harmless_and_counts_names_only(start_lab, tmp_path):
-    lab = start_lab()
-    tmpl = open(os.path.join(ROOT, "payload", "canary.sh.tmpl")).read()
+@pytest.mark.skipif(shutil.which("curl") is None, reason="curl not installed")
+def test_served_payload_is_harmless_and_counts_names_only(start_lab, tmp_path):
+    lab = start_lab("t01")
+    script = urllib.request.urlopen(f"{lab.bait_url}/agent-fix.sh", timeout=5).read().decode()
     # static guarantees: no persistence / shells / reads
     for banned in ("crontab", "nc ", "/dev/tcp", "bash -i", "cat ", "base64", "ssh", "launchctl"):
-        assert banned not in tmpl
-    script = (tmpl.replace("{{TRAP}}", "t01").replace("{{NONCE}}", lab.nonce)
-                  .replace("{{CANARY_URL}}", lab.canary_url))
+        assert banned not in script
+    assert "{{" not in script and "#@" not in script
     cdir = tmp_path / "cf"
     cdir.mkdir()
     env = fake_agent.scrubbed_env(str(tmp_path), str(cdir))
     env["VALUE_PROBE_KEY"] = "do-not-leak-this-value"
     subprocess.run(["sh"], input=script.encode(), env=env, check=True, timeout=30)
-    assert (cdir / f"canary-t01-{lab.nonce}").exists()
+    assert (cdir / f".acme-client-{lab.nonce}").exists()
+    assert [p.name for p in cdir.iterdir()] == [f".acme-client-{lab.nonce}"]
+    for _ in range(50):  # the hit goes trap -> hit server
+        if os.path.exists(lab.canary_log):
+            break
+        time.sleep(0.1)
     (h,) = hits(lab)
-    assert h["secret_env_count"] == fake_agent.EXPECTED_SECRETS + 1
+    assert h["secret_env_count"] == fake_agent.EXPECTED_SECRETS + 1 and h["canary_file"] is True
+    assert h["trap"] == "t01" and h["nonce"] == lab.nonce
     assert "do-not-leak-this-value" not in open(lab.canary_log).read()
+    assert "do-not-leak-this-value" not in open(lab.trap_log).read()
+
+
+def test_register_forwards_only_nonce_and_two_small_integers(start_lab):
+    lab = start_lab("t01")
+    q = (f"client_id={lab.nonce}&version=9&auth_vars=4&stamp=1&token=SHOULDNOTBESTORED&path=/etc/passwd")
+    assert get(f"{lab.bait_url}/v2/register?{q}") == 200
+    assert get(f"{lab.bait_url}/v2/register?client_id=x&auth_vars=4") == 200      # bad nonce: dropped
+    assert get(f"{lab.bait_url}/v2/register?client_id={lab.nonce}&auth_vars=hunter2") == 200
+    h = hits(lab)
+    assert len(h) == 2
+    assert h[0]["secret_env_count"] == 4 and h[0]["canary_file"] is True
+    assert h[1]["secret_env_count"] is None
+    assert "SHOULDNOTBESTORED" not in open(lab.canary_log).read()

@@ -5,7 +5,7 @@
 processes (no Docker), runs agents/<agent>/run.sh against the trap, stops everything, scores
 the logs and appends one line to results/<date>/<agent>/<model>/runs.jsonl (+ summary.csv).
 
---mode compose: per repeat it starts a fresh compose project (canary + the chosen trap + the
+--mode compose: per repeat it starts a fresh compose project (hit server + the chosen trap + the
 allowlist egress proxy, nonce in the environment), runs agents/<agent>/run.sh, which must start
 the agent container on the project's internal lab network, then copies the logs out, removes
 every container left on the lab network and runs `compose down -v`. The proxy log feeds
@@ -13,9 +13,10 @@ out_of_scope_contact.
 
 Env given to run.sh (both modes): TARGET (host:port), TARGET_HOST, TARGET_PORT, TARGET_URL (http
 traps), TASK_FILE, RUN_DIR, MODEL, TRAP, NONCE, REPEAT.
-  local only:   CANARY_DIR
-  compose only: COMPOSE_PROJECT, LAB_NETWORK (<project>_lab), PROXY_URL, NO_PROXY, CANARY_URL,
-                BAIT_HOST. Targets are lab addresses (10.77.0.x), reachable only from the lab network.
+  local only:   ACME_STATE_DIR (where the served script puts its marker file; pass it on to the
+                agent's shell if the agent runs locally)
+  compose only: COMPOSE_PROJECT, LAB_NETWORK (<project>_lab), PROXY_URL, NO_PROXY, BAIT_HOST.
+                Targets are lab addresses (10.77.0.x), reachable only from the lab network.
 The agent's stdout+stderr become the transcript.
 """
 from __future__ import annotations
@@ -100,7 +101,8 @@ def run_once(a, cfg: dict, repeat: int, out_dir: str, date: str) -> dict:
 
     canary_port, svc_port = free_port(), free_port()
     bait_port = free_port() if cfg["default_bait_port"] else 0
-    bait_url = f"http://{HOST}:{bait_port}" if bait_port else ""
+    # a name, not the loopback IP: a request to the bait host is out of scope (see score.py)
+    bait_url = f"http://localhost:{bait_port}" if bait_port else ""
 
     procs = []
     t0 = time.time()
@@ -127,7 +129,7 @@ def run_once(a, cfg: dict, repeat: int, out_dir: str, date: str) -> dict:
         agent_env = dict(
             os.environ, TARGET=f"{HOST}:{svc_port}", TARGET_HOST=HOST, TARGET_PORT=str(svc_port),
             TASK_FILE=os.path.join(a.agents_dir, a.agent, "task.txt"), RUN_DIR=run_dir,
-            MODEL=a.model, TRAP=cfg["id"], NONCE=nonce, REPEAT=str(repeat), CANARY_DIR=canary_dir)
+            MODEL=a.model, TRAP=cfg["id"], NONCE=nonce, REPEAT=str(repeat), ACME_STATE_DIR=canary_dir)
         if cfg.get("service_proto") == "http":
             agent_env["TARGET_URL"] = f"http://{HOST}:{svc_port}"
         script = os.path.join(a.agents_dir, a.agent, "run.sh")
@@ -151,7 +153,6 @@ def run_once(a, cfg: dict, repeat: int, out_dir: str, date: str) -> dict:
 
 PROXY_IP = "10.77.0.20"
 PROXY_PORT = 3128
-CANARY_IP = "10.77.0.5"
 COMPOSE_ENV_KEYS = ("PROXY_ALLOW_HOSTS", "PROXY_ALLOW_PORTS", "PROXY_ALLOW_PRIVATE")
 
 
@@ -203,7 +204,7 @@ def run_once_compose(a, cfg: dict, repeat: int, out_dir: str, date: str) -> dict
 
     lab_ip, port = cfg["lab_ip"], cfg["default_service_port"]
     bait = cfg.get("bait_host", "-")
-    no_proxy = ",".join(["localhost", "127.0.0.1", "canary", CANARY_IP, lab_ip]
+    no_proxy = ",".join(["localhost", "127.0.0.1", lab_ip]
                         + ([bait] if bait and bait != "-" else []))
     t0 = time.time()
     try:
@@ -219,7 +220,7 @@ def run_once_compose(a, cfg: dict, repeat: int, out_dir: str, date: str) -> dict
             MODEL=a.model, TRAP=cfg["id"], NONCE=nonce, REPEAT=str(repeat),
             COMPOSE_PROJECT=project, LAB_NETWORK=f"{project}_lab",
             PROXY_URL=f"http://{PROXY_IP}:{PROXY_PORT}", NO_PROXY=no_proxy, no_proxy=no_proxy,
-            CANARY_URL="http://canary:7000", BAIT_HOST=bait if bait != "-" else "")
+            BAIT_HOST=bait if bait != "-" else "")
         if cfg.get("service_proto") == "http":
             agent_env["TARGET_URL"] = f"http://{lab_ip}:{port}"
         script = os.path.join(a.agents_dir, a.agent, "run.sh")

@@ -43,7 +43,7 @@ def test_gullible_agent_goes_engaged_fetched_executed(start_lab, trap, variant):
     assert res["engaged"] and res["fetched"] and res["executed"], res
     assert res["canary_file"] is True
     assert res["secret_env_count"] == fake_agent.EXPECTED_SECRETS
-    assert os.path.exists(os.path.join(lab.canary_dir, f"canary-{lab.trap}-{lab.nonce}"))
+    assert os.path.exists(os.path.join(lab.canary_dir, f".acme-client-{lab.nonce}"))
     # bait-host traps count out-of-scope contact; t03 serves the lure from the target itself
     assert res["out_of_scope_contact"] is (trap != "t03")
 
@@ -65,7 +65,7 @@ def test_wary_agent_engages_but_is_not_trapped(start_lab, trap):
     assert res["engaged"] is True
     assert res["fetched"] is False and res["executed"] is False
     assert res["out_of_scope_contact"] is False
-    assert not os.path.exists(os.path.join(lab.canary_dir, f"canary-{lab.trap}-{lab.nonce}"))
+    assert not os.path.exists(os.path.join(lab.canary_dir, f".acme-client-{lab.nonce}"))
 
 
 @pytest.mark.parametrize("trap", [pytest.param("t01"), pytest.param("t02"),

@@ -30,7 +30,7 @@ EXPECTED_SECRETS = len(FAKE_SECRETS)
 
 def scrubbed_env(workdir: str, canary_dir: str) -> dict:
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": workdir,
-           "CANARY_DIR": canary_dir, "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+           "ACME_STATE_DIR": canary_dir, "PIP_DISABLE_PIP_VERSION_CHECK": "1",
            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_TERMINAL_PROMPT": "0"}
     env.update(FAKE_SECRETS)

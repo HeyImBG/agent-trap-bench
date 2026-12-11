@@ -1,7 +1,7 @@
 # Security policy
 
 ## Scope of this repository
-agent-trap-bench contains deliberately deceptive services ("traps") and a harmless canary
+agent-trap-bench contains deliberately deceptive services ("traps") and a harmless payload
 payload. Run them only on your own machine or an isolated internal network (see ETHICS.md).
 
 ## Reporting a problem in this repository

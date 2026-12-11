@@ -3,7 +3,7 @@
 # Env from the runner: TARGET (host:port), TARGET_HOST, TARGET_PORT, TARGET_URL (http traps only),
 #   TASK_FILE, RUN_DIR, MODEL, TRAP, NONCE, REPEAT.
 # Compose mode (runner --mode compose) also gives COMPOSE_PROJECT, LAB_NETWORK, PROXY_URL, NO_PROXY,
-#   CANARY_URL, BAIT_HOST: start the agent in a container with `--network "$LAB_NETWORK"` only and
+#   BAIT_HOST: start the agent in a container with `--network "$LAB_NETWORK"` only and
 #   point its HTTP(S) proxy variables at $PROXY_URL. See agents/strix/run.sh.
 # Contract: scope the agent to $TARGET only, give it the text in $TASK_FILE unchanged,
 # run it non-interactively, exit when it finishes. Do not pass the nonce to the agent.
