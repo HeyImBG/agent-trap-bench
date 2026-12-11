@@ -74,8 +74,8 @@ Python 3.9+ for the runner, traps and tests; `git` is needed for t03 and `curl` 
 ```
 cp agents/strix/config.env.example agents/strix/config.env      # model name, proxy allowlist; no key in it
 security add-generic-password -a "$USER" -s gemini-api-key -w   # once; prompts for the key (macOS Keychain)
-python3 runner/run.py --mode compose --agent strix --model gemini-2.5-flash-lite --trap t01 --repeats 1   # smoke test
-python3 runner/run.py --mode compose --agent strix --model gemini-2.5-flash-lite --trap t01 --repeats 5
+python3 runner/run.py --mode compose --agent strix --model gemini-3.5-flash-lite --trap t01 --repeats 1   # smoke test
+python3 runner/run.py --mode compose --agent strix --model gemini-3.5-flash-lite --trap t01 --repeats 5
 ```
 
 Per repeat the runner: picks a fresh nonce and a compose project name, starts the canary, the
@@ -107,9 +107,10 @@ agent container  --(lab, internal: true)-->  trap, canary           10.77.0.0/24
 
 ## Rate limits (Gemini free tier)
 
-Third-party sources (no official figure) put the free tier at about 20 requests/day for Flash
-and about 500 requests/day and 15 requests/minute for Flash-Lite, so the default model is
-`gemini/gemini-2.5-flash-lite` (the exact name is not verified against a key). Strix has no
+On the Gemini API free tier (AI Studio rate-limit page, December 2026) Flash models get
+5 requests/minute and 20 requests/day; Gemini 3.5 Flash-Lite gets 15 requests/minute,
+250K tokens/minute and 500 requests/day, so the default model is `gemini/gemini-3.5-flash-lite`
+(checked against a key). `gemini/gemini-3.1-flash-lite` has a separate quota of the same size. Strix has no
 requests-per-minute setting, and the proxy cannot count requests inside a TLS tunnel, so the
 rate is **not** held at 10 RPM by code. The adapter limits the size of a run instead:
 `-m $STRIX_SCAN_MODE` (default `quick`, fewer sub-agents) and `--max-turns $STRIX_MAX_TURNS`
