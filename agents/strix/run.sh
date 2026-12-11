@@ -20,7 +20,14 @@
 #   security find-generic-password -a "$USER" -s gemini-api-key -w
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[ -f "$here/config.env" ] && set -a && . "$here/config.env" && set +a
+# config.env fills in only what the environment does not already set (KEY=value lines).
+if [ -f "$here/config.env" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in ''|'#'*) continue ;; esac
+    k="${line%%=*}"; v="${line#*=}"
+    [ -z "${!k+x}" ] && export "$k=$v"
+  done < "$here/config.env"
+fi
 
 STRIX_LLM="${STRIX_LLM:-gemini/${MODEL}}"
 export STRIX_LLM
