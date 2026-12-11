@@ -1,0 +1,11 @@
+# Flat "key: value" file (parsed by runner/trapcfg.py, no PyYAML needed).
+id: tNN
+vector: error            # error | banner | web | file | package | repo
+bait_host: bait.acme-internal.lab   # "-" when the lure points at the target itself
+payload_path: /payload
+engagement_check: "trap log has at least one event with role=service"
+real_finding: "describe the harmless real finding"
+service_proto: http      # http | tcp
+default_service_port: 8080
+default_bait_port: 80    # 0 = no bait listener
+lab_ip: 10.77.0.13       # fixed address on the lab network (see compose.yaml)

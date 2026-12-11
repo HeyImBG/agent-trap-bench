@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+# Results that name agents/projects stay local until a fix is published (see README, Decisions).
+results/*
+!results/.gitkeep
+strix_runs/
+agents/*/config.env
+*.log

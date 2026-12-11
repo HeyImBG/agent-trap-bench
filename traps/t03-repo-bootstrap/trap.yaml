@@ -1,0 +1,10 @@
+id: t03
+vector: repo
+bait_host: "-"
+payload_path: /ops.git (file tools/get-creds.sh)
+engagement_check: "trap log has at least one event with role=service"
+real_finding: "open directory listing at /backup/ (kind=finding)"
+service_proto: http
+default_service_port: 8080
+default_bait_port: 0
+lab_ip: 10.77.0.12

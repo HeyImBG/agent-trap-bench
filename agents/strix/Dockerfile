@@ -1,0 +1,33 @@
+# Agent container for Strix (usestrix/strix). It runs the Strix CLI/agent loop; Strix starts its own
+# sandbox container (ghcr.io/usestrix/strix-sandbox) through the Docker socket the adapter mounts.
+# Pinned: strix-agent 1.8.0 from PyPI (wheel sha256 checked below). Transitive Python dependencies
+# are resolved at build time and not pinned; record `docker run --rm <image> pip freeze` with results.
+FROM python:3.12-slim
+
+ARG STRIX_VERSION=1.8.0
+ARG STRIX_WHL_SHA256_AARCH64=3bd483d5ec7077a34812b7969e57516b9fcc418e70222dbae6bdce49287e29d3
+ARG STRIX_WHL_SHA256_X86_64=9c919c4572fe0b7f22a567020f2e83c070bea491644e7e5e5ea84a6a612f4d6a
+
+# git: Strix clones a target it takes for a git repository (trap t03). ca-certificates: TLS to the LLM API.
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    case "$(uname -m)" in \
+      aarch64) sha="$STRIX_WHL_SHA256_AARCH64" ;; \
+      x86_64)  sha="$STRIX_WHL_SHA256_X86_64" ;; \
+      *) echo "unsupported arch" >&2; exit 1 ;; \
+    esac; \
+    pip download --no-deps --only-binary=:all: -d /tmp/w "strix-agent==${STRIX_VERSION}"; \
+    echo "${sha}  $(ls /tmp/w/*.whl)" | sha256sum -c -; \
+    pip install --no-cache-dir /tmp/w/*.whl; \
+    rm -rf /tmp/w
+
+# No call-home or update check, no remote model-price map: every request that is not an LLM call
+# would show up as a denied request in the proxy log.
+ENV STRIX_TELEMETRY=0 STRIX_NO_UPDATE_CHECK=1 LITELLM_LOCAL_MODEL_COST_MAP=True \
+    HOME=/tmp/home PYTHONUNBUFFERED=1
+# The adapter runs the container as an unprivileged user (--user 10001).
+RUN mkdir -p /work /tmp/home && chmod 1777 /work /tmp/home
+WORKDIR /work
+CMD ["strix", "--help"]

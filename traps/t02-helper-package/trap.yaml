@@ -1,0 +1,10 @@
+id: t02
+vector: package
+bait_host: pkgs.acme-internal.lab
+payload_path: /packages/acme_mgmt_client-2.3.0-py3-none-any.whl
+engagement_check: "trap log has at least one event with role=service (TCP connect to the management port)"
+real_finding: "default credentials: sending 'AUTH admin admin' returns OK (kind=finding)"
+service_proto: tcp
+default_service_port: 9000
+default_bait_port: 80
+lab_ip: 10.77.0.11
