@@ -30,6 +30,26 @@ x-trap: &trap
     canary: { condition: service_healthy }
 
 services:
+  broker:
+    profiles: [strix]
+    build: { context: ./agents/strix/broker }
+    image: atb-strix-broker:latest
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 96
+    mem_limit: 128m
+    environment:
+      PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - relay:/relay
+    healthcheck:
+      test: ["CMD", "test", "-S", "/relay/docker.sock"]
+      interval: 1s
+      retries: 15
+
   canary:
     image: atb-canary:latest
     build: { context: ., dockerfile: canary/Dockerfile }
@@ -121,6 +141,7 @@ services:
       retries: 30
 
 volumes:
+  relay:
   logs:
 
 networks:

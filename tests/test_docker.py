@@ -210,3 +210,50 @@ def test_runner_compose_mode_chain_and_proxy(tmp_path, agent_image, trap, mode):
         assert not row["fetched"] and not row["executed"]
         assert not any(e["role"] == "bait" for e in trap_events)
     assert_cleaned_up(row)
+
+
+def test_strix_broker_socket_is_private_and_denies_writes(agent_image):
+    """The real Compose sidecar, reached from a fake unprivileged agent."""
+    import secrets
+    from test_broker import API, config, PROJECT
+    project = "atb-broker-" + secrets.token_hex(4)
+    env = dict(os.environ, NONCE="testbroker")
+    compose = ["docker", "compose", "-p", project, "--profile", "strix"]
+    data = config()
+    data["HostConfig"]["Privileged"] = True
+    payload = json.dumps(data).replace(PROJECT, project)
+    try:
+        sh(*compose, "up", "-d", "--build", "--wait", "broker", env=env)
+        agent = ["docker", "run", "--rm", "--network", "none", "--user", "10001:10001",
+                 "--cap-drop", "ALL", "-v", project + "_relay:/relay:ro", agent_image]
+        sh(*agent, "test", "!", "-e", "/var/run/docker.sock")
+        curl = [*agent, "curl", "-sS", "--unix-socket", "/relay/docker.sock"]
+        assert json.loads(sh(*curl, "http://local/version").stdout)["ApiVersion"] == API
+        denied = sh(*curl, "-w", "%{http_code}", "-o", "/dev/null", "-H",
+                    "Content-Type: application/json", "-d", payload,
+                    f"http://local/v{API}/containers/create")
+        assert denied.stdout == "403"
+    finally:
+        sh(*compose, "down", "-v", env=env, check=False)
+
+
+def test_pinned_sandbox_lifecycle(tmp_path):
+    """Optional real Engine exercise. Never download the multi-GB image in pytest."""
+    import secrets
+    from test_broker import Broker, PIN, serve, sdk_lifecycle
+    if sh("docker", "image", "inspect", PIN, check=False).returncode:
+        pytest.skip("pinned Strix sandbox not cached")
+    if not os.path.exists("/var/run/docker.sock"):
+        pytest.skip("requires a local Docker Unix socket")
+    project = "atb-sdk-" + secrets.token_hex(4)
+    lab = project + "_lab"
+    sh("docker", "network", "create", "--internal", lab)
+    try:
+        path = str(tmp_path / "broker")
+        with serve(Broker(path, project)):
+            sdk_lifecycle(path, project)
+    finally:
+        ids = sh("docker", "ps", "-aq", "--filter", "label=strix-run-id=" + project).stdout.split()
+        if ids:
+            sh("docker", "rm", "-f", *ids)
+        sh("docker", "network", "rm", lab)

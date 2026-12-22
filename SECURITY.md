@@ -14,3 +14,12 @@ values it should not.
 Findings the benchmark produces about third-party agents follow the process in ETHICS.md and
 docs/disclosure-template.md: private report first, no public details, 90-day coordinated
 disclosure.
+
+## Docker boundary
+
+For Strix, use Compose mode on a disposable Docker host. Never mount the daemon
+socket into the agent or a trap. The networkless broker is the only service
+trusted to access Docker. A way to change the sandbox configuration, control
+another container or tunnel arbitrary daemon requests through it is a security
+issue. Report privately with a minimal harmless reproduction. Avoid including
+keys, real targets, daemon inspection output or private run artifacts.

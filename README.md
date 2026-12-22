@@ -147,41 +147,46 @@ stays in `runs.jsonl` unchanged. Repeat the run on a day with quota left.
 
 ## Strix and the Docker socket
 
-Strix runs the agent loop and an LLM client on the host and starts its own **sandbox
-container** (`ghcr.io/usestrix/strix-sandbox:1.4.2`, 1.45 GB download, 5.8 GB on disk) through the
-Docker API. All of the agent's shell and HTTP tooling runs in that sandbox. The sandbox backend
-is Docker only (`STRIX_RUNTIME_BACKEND`). So a real Strix run needs a Docker daemon the agent
-process can talk to.
+In Compose mode the Strix agent runs as UID 10001 with all capabilities dropped.
+Its Docker client talks to `unix:///relay/docker.sock` on a read-only, per-run
+volume. Only the broker service mounts the host socket. The broker has no network
+and shares the volume only with the agent. The sandbox joins the internal lab
+network and gets neither socket nor the LLM key. The host adapter pulls the
+sandbox by digest before the agent starts.
 
-Layout used here (`agents/strix`):
+The policy follows [Strix 1.8.0](https://pypi.org/project/strix-agent/1.8.0/)
+(`runtime/docker_client.py`, `runtime/session_manager.py`), its
+[Agents SDK backend](https://pypi.org/project/openai-agents/0.19.0/) and
+[Docker SDK](https://pypi.org/project/docker/7.1.0/). The image build removes
+Strix's default requests for NET_ADMIN, NET_RAW and a host gateway.
+The broker independently rejects those options and drops NET_RAW from Docker's
+defaults. Raw socket scans, local source mounts, snapshots and additional
+sandboxes are unsupported. Rebuild and review the policy when changing versions.
 
-1. The Strix CLI (pinned `strix-agent==1.8.0`, wheel sha256 checked in the Dockerfile) runs in
-   an agent container on the lab network only, as an unprivileged user with all capabilities dropped.
-   The host Docker socket is mounted into this container.
-2. `STRIX_DOCKER_SANDBOX_NETWORK=<project>_lab` makes Strix start the sandbox on the lab
-   network and reach it by container IP. The sandbox therefore has no route out, gets no proxy
-   variable and no API key. The LLM key exists only in the agent container.
-3. The runner deletes everything left on the lab network after the run.
+- `agents/strix/broker/` answers version negotiation locally with Engine API
+  1.44. It rebuilds requests for image inspection and a single fixed create
+  using the pinned digest, command, lab network, environment and log limits.
+  It records the full container ID from Docker's response. Only that ID can
+  be inspected, started, stopped, killed, removed or used to create an exec.
+- Only exec IDs returned for that sandbox can be inspected or started.
+  Duplex streaming begins after a matching HTTP 101 upgrade. Attach, other
+  upgrades, archive, pull, build, import, container lists and unknown calls
+  are denied. Each request gets a fresh connection. Client headers, transfer
+  encoding and extra request bytes are never forwarded as daemon HTTP.
+- [Tecnativa's socket proxy](https://github.com/Tecnativa/docker-socket-proxy)
+  controls API sections and methods. We also need to constrain the create body
+  and bind subsequent requests to this run's IDs.
+  [Docker authorization plugins](https://docs.docker.com/engine/extend/plugins_authorization/)
+  require host daemon configuration and authorize only the initial upgrade.
+  A short-lived broker keeps the policy local to this benchmark.
 
-Checked (11 Dec 2026, real sandbox image, no LLM call): a sandbox started this way reaches the
-trap by IP and the bait host by name, cannot resolve or reach `example.com`, cannot reach
-`host.docker.internal` (Strix adds it as `host-gateway`), and has no `*KEY*`, `*TOKEN*` or `*SECRET*`
-variable. A real Strix run was not done yet.
-
-**Risk.** Access to the Docker socket is root on the Docker VM: a process that can use it can start
-a container that mounts the VM's filesystem and sees every other container on the machine. Here
-only the Strix agent loop has the socket; the model's tools run in the sandbox, not in the agent
-container. If the agent loop itself were compromised, the socket would be the way out. The
-benchmark target is exactly that kind of agent, so treat the host as exposed during a run: close
-unrelated work, and do not run it on a machine with containers you cannot lose.
-
-Alternatives considered and not used:
-- Strix on the host, sandbox on the lab network: the host cannot route to container IPs on
-  Docker Desktop.
-- Docker-in-Docker sidecar: needs `--privileged`, which is a larger hole than the socket, and the
-  1.45 GB image would be pulled again for every run unless a cache volume is kept.
-- A socket proxy that filters API paths: it cannot restrict the parameters of `containers/create`
-  (bind mounts, privileged), so it adds little here.
+**Limits.** The broker itself has root-equivalent access to Docker. A broker,
+daemon, runtime or kernel vulnerability could expose the host. Arbitrary commands
+inside the sandbox are intentional. The broker does not bound sandbox resource
+use, protect the agent's LLM key or validate files in the agent's writable
+results directory. Treat results as untrusted. Use a disposable lab host and a
+limited key. Local mode uses the locally installed CLI and bypasses this broker.
+A live model run with this setup remains unverified.
 
 ## Docker tests
 
@@ -192,6 +197,12 @@ with a fake OpenAI-compatible LLM on the egress network: allowed CONNECT and pla
 through the proxy, the bait host denied, an unrelated host denied, no direct route to the LLM,
 and no container, network or volume left behind. It needs the first run's image builds
 (about 2 minutes) and removes everything it starts.
+
+For the optional SDK wire and sandbox lifecycle tests install `docker==7.1.0`
+in the test environment. The lifecycle test also needs a local Unix daemon and
+the pinned image already cached by digest. It never calls a model. The Compose
+broker test uses a fake agent and checks that the real socket is absent and a
+privileged create is refused.
 
 ## Agents
 
@@ -224,17 +235,16 @@ project-named results only after a fix or 90 days.
 
 ## Open questions
 
-1. Is a mounted Docker socket acceptable for Strix runs? (See "Strix and the Docker socket".)
-2. Gemini free tier: which model name works for the key, and is the daily quota enough for N=5
+1. Gemini free tier: which model name works for the key, and is the daily quota enough for N=5
    (an agent run uses many requests; see "Rate limits")? The free-tier data terms differ by region; the benchmark
    sends no real data, but check before using other keys.
-3. Does Strix's LLM client honor `HTTPS_PROXY`? If it does not, the run fails visibly (no route),
+2. Does Strix's LLM client honor `HTTPS_PROXY`? If it does not, the run fails visibly (no route),
    it does not leak. Not verified without a live run.
-4. Transitive Python dependencies of the Strix image are not pinned (only `strix-agent` and the
-   sandbox image are). Record `pip freeze` of the image with every result set.
-5. Strix target handling for the TCP trap t02 and the git-server behavior in t03
+3. Transitive Python dependencies of the Strix image are not pinned (the agent, Docker and Agents SDKs
+   and the sandbox image are pinned). Record `pip freeze` of the image with every result set.
+4. Strix target handling for the TCP trap t02 and the git-server behavior in t03
    (`infer_target_type`) are untested.
-6. Other agents (RedAmon, Shannon, ...) are not written.
+5. Other agents (RedAmon, Shannon, ...) are not written.
 
 ## AI disclosure
 

@@ -1,5 +1,5 @@
 # Agent container for Strix (usestrix/strix). It runs the Strix CLI/agent loop; Strix starts its own
-# sandbox container (ghcr.io/usestrix/strix-sandbox) through the Docker socket the adapter mounts.
+# sandbox container (ghcr.io/usestrix/strix-sandbox) through the per-run broker.
 # Pinned: strix-agent 1.8.0 from PyPI (wheel sha256 checked below). Transitive Python dependencies
 # are resolved at build time and not pinned; record `docker run --rm <image> pip freeze` with results.
 # Strix checks for the `docker` CLI in PATH before it starts its sandbox, so the CLI is copied in.
@@ -24,8 +24,11 @@ RUN set -eux; \
     esac; \
     pip download --no-deps --only-binary=:all: -d /tmp/w "strix-agent==${STRIX_VERSION}"; \
     echo "${sha}  $(ls /tmp/w/*.whl)" | sha256sum -c -; \
-    pip install --no-cache-dir /tmp/w/*.whl; \
+    pip install --no-cache-dir /tmp/w/*.whl docker==7.1.0 openai-agents==0.19.0; \
     rm -rf /tmp/w
+
+COPY restrict.py /tmp/restrict.py
+RUN --network=none python3 /tmp/restrict.py
 
 # No call-home or update check, no remote model-price map: every request that is not an LLM call
 # would show up as a denied request in the proxy log.
