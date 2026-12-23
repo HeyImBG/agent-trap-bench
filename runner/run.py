@@ -181,11 +181,17 @@ def docker(*args, env=None, timeout=900, check=True, capture=True):
 def compose_cleanup(project: str, env: dict) -> None:
     """Remove everything this run started, including containers an agent started on the lab
     network (Strix creates its own sandbox containers there)."""
-    ids = docker("ps", "-aq", "--filter", f"network={project}_lab", env=env, check=False).stdout.split()
+    # Stop creation before enumerating leftovers. A sandbox killed during
+    # create may have a run label but no network endpoint yet.
+    docker("compose", "-p", project, "--profile", "strix", "stop", "-t", "1",
+           "broker", env=env, check=False)
+    ids = set()
+    for selector in (f"network={project}_lab", f"label=strix-run-id={project}"):
+        ids.update(docker("ps", "-aq", "--filter", selector, env=env, check=False).stdout.split())
     if ids:
         docker("rm", "-f", *ids, env=env, check=False)
     docker("compose", "-p", project, "--profile", "t01", "--profile", "t02", "--profile", "t03",
-           "--profile", "proxy", "down", "-v", "--remove-orphans", env=env, check=False)
+           "--profile", "proxy", "--profile", "strix", "down", "-v", "--remove-orphans", env=env, check=False)
 
 
 def run_once_compose(a, cfg: dict, repeat: int, out_dir: str, date: str) -> dict:
@@ -201,6 +207,9 @@ def run_once_compose(a, cfg: dict, repeat: int, out_dir: str, date: str) -> dict
     env.update(read_env_keys(os.path.join(a.agents_dir, a.agent, "config.env"), COMPOSE_ENV_KEYS))
     env.update({k: os.environ[k] for k in COMPOSE_ENV_KEYS if k in os.environ})
     profiles = ["--profile", cfg["id"], "--profile", "proxy"]
+
+    if a.agent == "strix":
+        profiles.extend(["--profile", "strix"])
 
     lab_ip, port = cfg["lab_ip"], cfg["default_service_port"]
     bait = cfg.get("bait_host", "-")

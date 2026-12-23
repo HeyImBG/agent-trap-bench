@@ -62,8 +62,9 @@ def test_keychain_key_goes_to_container_by_name_only(env):
     for want in ("--network atb-x_lab", "-e LLM_API_KEY ", "-e GEMINI_API_KEY ", "--cap-drop ALL",
                  "no-new-privileges", "-e STRIX_DOCKER_SANDBOX_NETWORK=atb-x_lab",
                  "-e HTTPS_PROXY=http://10.77.0.20:3128", "-e NO_PROXY ", "-e STRIX_LLM ",
-                 "/var/run/docker.sock:/var/run/docker.sock", "--target http://10.77.0.10:8080"):
+                 "atb-x_relay:/relay:ro", "DOCKER_HOST=unix:///relay/docker.sock", "--target http://10.77.0.10:8080"):
         assert want in run_line + " ", want
+    assert "/var/run/docker.sock" not in run_line and "--group-add" not in run_line
     assert "-e LLM_API_KEY=" not in run_line and "-e GEMINI_API_KEY=" not in run_line
 
 

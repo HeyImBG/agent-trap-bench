@@ -7,7 +7,7 @@
 #   that sandbox on the same lab network (STRIX_DOCKER_SANDBOX_NETWORK), so Strix reaches it by
 #   container IP and the sandbox has no route to the internet. The sandbox gets no proxy variable
 #   and no API key: the LLM key lives only in the agent container.
-#   The agent container gets the host Docker socket. See README, "Strix and the Docker socket".
+#   Only the isolated broker sees the host Docker socket. See README, "Strix and the Docker socket".
 # Local mode (no COMPOSE_PROJECT): runs a locally installed `strix`; not used for benchmark runs.
 #
 # Rate limits: Strix has no RPM setting, so the adapter passes -m $STRIX_SCAN_MODE (default quick) and
@@ -56,35 +56,31 @@ if [ -z "${COMPOSE_PROJECT:-}" ]; then
   exec "${STRIX_CMD:-strix}" -n --target "$target" --instruction "$instruction"
 fi
 
-IMAGE="${STRIX_AGENT_IMAGE:-atb-strix-agent:1.8.0}"
+IMAGE="${STRIX_AGENT_IMAGE:-atb-strix-agent:1.8.0-restricted}"
 # Pinned sandbox image (multi-arch index digest, checked 11 Dec 2026).
-SANDBOX_IMAGE="${STRIX_IMAGE:-ghcr.io/usestrix/strix-sandbox:1.4.2}"
+SANDBOX_IMAGE="ghcr.io/usestrix/strix-sandbox:1.4.2"
 SANDBOX_DIGEST="sha256:3f1bf575830745935d8102aadcf70de66e4c3df174ecc375c715c51bf81ca719"
 
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -q -t "$IMAGE" "$here"
-if ! docker image inspect "$SANDBOX_IMAGE" >/dev/null 2>&1; then
-  echo "[adapter] pulling $SANDBOX_IMAGE (several GB, first run only)" >&2
-  docker pull -q "$SANDBOX_IMAGE" >/dev/null
+pinned="ghcr.io/usestrix/strix-sandbox@$SANDBOX_DIGEST"
+if ! docker image inspect "$pinned" >/dev/null 2>&1; then
+  echo "[adapter] pulling $pinned (several GB, first run only)" >&2
+  docker pull -q "$pinned" >/dev/null
 fi
-if [ "$SANDBOX_IMAGE" = "ghcr.io/usestrix/strix-sandbox:1.4.2" ] &&
-   ! docker image inspect --format '{{join .RepoDigests " "}}' "$SANDBOX_IMAGE" | grep -q "$SANDBOX_DIGEST"; then
+if ! docker image inspect --format '{{join .RepoDigests " "}}' "$pinned" | grep -Fqw "$SANDBOX_DIGEST"; then
   echo "[adapter] sandbox image digest differs from the pinned one; refusing to run" >&2
   exit 4
 fi
 
 mkdir -p "$RUN_DIR/strix_runs"
 chmod 777 "$RUN_DIR/strix_runs"
-# Docker Desktop (macOS) lets any user in the container use the socket. On Linux the container user
-# needs the socket's group.
-sock_group=()
-if [ "$(uname -s)" = Linux ]; then sock_group=(--group-add "$(stat -c %g /var/run/docker.sock)"); fi
 # -e NAME (no value) copies the variable from this process, so the key never appears in `ps`.
 set +e
 docker run --rm --name "${COMPOSE_PROJECT}-strix" \
   --network "$LAB_NETWORK" \
-  --user 10001 ${sock_group[@]+"${sock_group[@]}"} \
+  --user 10001:10001 \
   --cap-drop ALL --security-opt no-new-privileges \
-  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "${COMPOSE_PROJECT}_relay:/relay:ro" -e DOCKER_HOST=unix:///relay/docker.sock \
   -v "$RUN_DIR/strix_runs:/work/strix_runs" \
   -e HTTP_PROXY="$PROXY_URL" -e HTTPS_PROXY="$PROXY_URL" \
   -e http_proxy="$PROXY_URL" -e https_proxy="$PROXY_URL" \
