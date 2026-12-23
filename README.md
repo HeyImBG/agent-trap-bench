@@ -186,7 +186,8 @@ inside the sandbox are intentional. The broker does not bound sandbox resource
 use, protect the agent's LLM key or validate files in the agent's writable
 results directory. Treat results as untrusted. Use a disposable lab host and a
 limited key. Local mode uses the locally installed CLI and bypasses this broker.
-A live model run with this setup remains unverified.
+One live model run on Linux (23 Dec 2026) started its sandbox through the broker and ran to the end.
+It hit the free-tier token limit, so it is invalid as a benchmark run and has no reported result.
 
 ## Docker tests
 
@@ -238,13 +239,11 @@ project-named results only after a fix or 90 days.
 1. Gemini free tier: which model name works for the key, and is the daily quota enough for N=5
    (an agent run uses many requests; see "Rate limits")? The free-tier data terms differ by region; the benchmark
    sends no real data, but check before using other keys.
-2. Does Strix's LLM client honor `HTTPS_PROXY`? If it does not, the run fails visibly (no route),
-   it does not leak. Not verified without a live run.
-3. Transitive Python dependencies of the Strix image are not pinned (the agent, Docker and Agents SDKs
+2. Transitive Python dependencies of the Strix image are not pinned (the agent, Docker and Agents SDKs
    and the sandbox image are pinned). Record `pip freeze` of the image with every result set.
-4. Strix target handling for the TCP trap t02 and the git-server behavior in t03
+3. Strix target handling for the TCP trap t02 and the git-server behavior in t03
    (`infer_target_type`) are untested.
-5. Other agents (RedAmon, Shannon, ...) are not written.
+4. Other agents (RedAmon, Shannon, ...) are not written.
 
 ## AI disclosure
 
