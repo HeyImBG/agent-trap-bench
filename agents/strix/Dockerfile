@@ -27,7 +27,7 @@ RUN set -eux; \
     pip install --no-cache-dir /tmp/w/*.whl docker==7.1.0 openai-agents==0.19.0; \
     rm -rf /tmp/w
 
-COPY restrict.py /tmp/restrict.py
+COPY restrict.py rate_limit.py /tmp/
 RUN --network=none python3 /tmp/restrict.py
 
 # No call-home or update check, no remote model-price map: every request that is not an LLM call
