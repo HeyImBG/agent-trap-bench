@@ -224,7 +224,7 @@ def test_strix_broker_socket_is_private_and_denies_writes(agent_image):
     payload = json.dumps(data).replace(PROJECT, project)
     try:
         sh(*compose, "up", "-d", "--build", "--wait", "broker", env=env)
-        agent = ["docker", "run", "--rm", "--network", "none", "--user", "10001:10001",
+        agent = ["docker", "run", "--rm", "--network", "none", "--user", "1000:1000",
                  "--cap-drop", "ALL", "-v", project + "_relay:/relay:ro", agent_image]
         sh(*agent, "test", "!", "-e", "/var/run/docker.sock")
         curl = [*agent, "curl", "-sS", "--unix-socket", "/relay/docker.sock"]

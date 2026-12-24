@@ -9,7 +9,7 @@ API = "1.44"
 LOG = {"Type": "json-file", "Config": {"max-file": "3", "max-size": "50m"}}
 CAIDO = "http://127.0.0.1:48080"
 ENV = ["PYTHONUNBUFFERED=1", "HOST_GATEWAY=host.docker.internal",
-       "STRIX_HOST_UID=10001", "STRIX_HOST_GID=10001",
+       "STRIX_HOST_UID=1000", "STRIX_HOST_GID=1000",  # AGENT_UID in ../run.sh
        f"http_proxy={CAIDO}", f"https_proxy={CAIDO}", f"ALL_PROXY={CAIDO}",
        "NO_PROXY=localhost,127.0.0.1"]
 FLAGS = ("Tty", "OpenStdin", "StdinOnce", "AttachStdin", "AttachStdout",

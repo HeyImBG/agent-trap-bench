@@ -29,15 +29,15 @@ RUN set -eux; \
 
 COPY restrict.py rate_limit.py /tmp/
 RUN --network=none python3 /tmp/restrict.py
-# The adapter runs Strix as uid 10001: fail the build if that user cannot load the patched modules.
-RUN --network=none setpriv --reuid=10001 --regid=10001 --clear-groups \
+# The adapter runs Strix as uid 1000: fail the build if that user cannot load the patched modules.
+RUN --network=none setpriv --reuid=1000 --regid=1000 --clear-groups \
     env HOME=/tmp python3 -c "import atb_rate_limit, strix.config.models, strix.runtime.docker_client"
 
 # No call-home or update check, no remote model-price map: every request that is not an LLM call
 # would show up as a denied request in the proxy log.
 ENV STRIX_TELEMETRY=0 STRIX_NO_UPDATE_CHECK=1 LITELLM_LOCAL_MODEL_COST_MAP=True \
     HOME=/tmp/home PYTHONUNBUFFERED=1
-# The adapter runs the container as an unprivileged user (--user 10001).
+# The adapter runs the container as an unprivileged user (--user 1000).
 RUN mkdir -p /work /tmp/home && chmod 1777 /work /tmp/home
 WORKDIR /work
 CMD ["strix", "--help"]
