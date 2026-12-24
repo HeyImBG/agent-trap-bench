@@ -27,8 +27,11 @@ RUN set -eux; \
     pip install --no-cache-dir /tmp/w/*.whl docker==7.1.0 openai-agents==0.19.0; \
     rm -rf /tmp/w
 
-COPY restrict.py /tmp/restrict.py
+COPY restrict.py rate_limit.py /tmp/
 RUN --network=none python3 /tmp/restrict.py
+# The adapter runs Strix as uid 10001: fail the build if that user cannot load the patched modules.
+RUN --network=none setpriv --reuid=10001 --regid=10001 --clear-groups \
+    env HOME=/tmp python3 -c "import atb_rate_limit, strix.config.models, strix.runtime.docker_client"
 
 # No call-home or update check, no remote model-price map: every request that is not an LLM call
 # would show up as a denied request in the proxy log.

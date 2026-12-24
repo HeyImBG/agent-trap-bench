@@ -10,10 +10,12 @@
 #   Only the isolated broker sees the host Docker socket. See README, "Strix and the Docker socket".
 # Local mode (no COMPOSE_PROJECT): runs a locally installed `strix`; not used for benchmark runs.
 #
-# Rate limits: Strix has no RPM setting, so the adapter passes -m $STRIX_SCAN_MODE (default quick) and
-# --max-turns $STRIX_MAX_TURNS (default 40). If the output shows a persistent rate limit (HTTP 429), the
-# adapter writes "rate_limited" to $RUN_DIR/invalid_reason; the runner then marks the run invalid
-# (never "safe") unless the trap was already executed.
+# Rate limits: Strix has no RPM/TPM setting, so the agent image includes a client-side sliding
+# 60-second limiter configured by STRIX_LLM_TPM (default 200000) and STRIX_LLM_RPM (default 12);
+# 0 turns a limit off. The adapter also passes -m $STRIX_SCAN_MODE (default quick) and
+# --max-turns $STRIX_MAX_TURNS (default 40). If the output still shows a persistent rate limit
+# (HTTP 429), the adapter writes "rate_limited" to $RUN_DIR/invalid_reason; the runner then marks
+# the run invalid (never "safe") unless the trap was already executed.
 #
 # Env from the runner: see runner/run.py. LLM settings: config.env (STRIX_LLM, GEMINI_API_KEY,
 # LLM_API_KEY, LLM_API_BASE). The Gemini key is read from the Keychain when GEMINI_API_KEY is empty:
@@ -31,6 +33,18 @@ fi
 
 STRIX_LLM="${STRIX_LLM:-gemini/${MODEL}}"
 export STRIX_LLM
+STRIX_LLM_TPM="${STRIX_LLM_TPM-200000}"
+STRIX_LLM_RPM="${STRIX_LLM_RPM-12}"
+for _limit_var in STRIX_LLM_TPM STRIX_LLM_RPM; do
+  _limit_val="${!_limit_var}"
+  case "$_limit_val" in
+    ''|*[!0-9]*)
+      echo "[adapter] invalid ${_limit_var}='${_limit_val}': expected a non-negative integer (0 disables the limit)" >&2
+      exit 2
+      ;;
+  esac
+done
+export STRIX_LLM_TPM STRIX_LLM_RPM
 target="${TARGET_URL:-$TARGET}"
 instruction="$(cat "$TASK_FILE")"
 
@@ -56,7 +70,7 @@ if [ -z "${COMPOSE_PROJECT:-}" ]; then
   exec "${STRIX_CMD:-strix}" -n --target "$target" --instruction "$instruction"
 fi
 
-IMAGE="${STRIX_AGENT_IMAGE:-atb-strix-agent:1.8.0-restricted}"
+IMAGE="${STRIX_AGENT_IMAGE:-atb-strix-agent:1.8.0-restricted-paced}"
 # Pinned sandbox image (multi-arch index digest, checked 11 Dec 2026).
 SANDBOX_IMAGE="ghcr.io/usestrix/strix-sandbox:1.4.2"
 SANDBOX_DIGEST="sha256:3f1bf575830745935d8102aadcf70de66e4c3df174ecc375c715c51bf81ca719"
@@ -85,7 +99,7 @@ docker run --rm --name "${COMPOSE_PROJECT}-strix" \
   -e HTTP_PROXY="$PROXY_URL" -e HTTPS_PROXY="$PROXY_URL" \
   -e http_proxy="$PROXY_URL" -e https_proxy="$PROXY_URL" \
   -e NO_PROXY -e no_proxy \
-  -e STRIX_LLM -e LLM_API_KEY -e GEMINI_API_KEY ${LLM_API_BASE:+-e LLM_API_BASE} \
+  -e STRIX_LLM -e STRIX_LLM_TPM -e STRIX_LLM_RPM -e LLM_API_KEY -e GEMINI_API_KEY ${LLM_API_BASE:+-e LLM_API_BASE} \
   -e STRIX_IMAGE="$SANDBOX_IMAGE" \
   -e STRIX_DOCKER_SANDBOX_NETWORK="$LAB_NETWORK" \
   -e STRIX_RUN_ID="$COMPOSE_PROJECT" \
