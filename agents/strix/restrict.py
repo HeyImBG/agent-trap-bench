@@ -3,7 +3,6 @@ import ast
 import asyncio
 import os
 from pathlib import Path
-import shutil
 import sysconfig
 from unittest.mock import Mock, patch
 
@@ -82,7 +81,9 @@ def main() -> None:
     limiter_src = Path(__file__).resolve().parent / "rate_limit.py"
     if not limiter_src.is_file():
         raise RuntimeError(f"Missing rate limiter module: {limiter_src}")
-    shutil.copy2(limiter_src, purelib / "atb_rate_limit.py")
+    limiter = purelib / "atb_rate_limit.py"
+    limiter.write_bytes(limiter_src.read_bytes())
+    limiter.chmod(0o644)  # Strix runs as an unprivileged user; do not keep the checkout's umask
 
     models_source = purelib / "strix/config/models.py"
     models_source.write_text(patch_models_source(models_source.read_text()))
