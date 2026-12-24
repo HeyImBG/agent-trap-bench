@@ -167,7 +167,10 @@ stays in `runs.jsonl` unchanged. Repeat the run on a day with quota left.
 
 ## Strix and the Docker socket
 
-In Compose mode the Strix agent runs as UID 10001 with all capabilities dropped.
+In Compose mode the Strix agent runs as UID 1000 with all capabilities dropped. This is the UID
+of the sandbox image's own user. Strix hands its UID to the sandbox, and with a different one
+`pip install` fails there with "Permission denied", so runs of t02 made with the older UID 10001
+cannot show an execution and must not be counted in its rate.
 Its Docker client talks to `unix:///relay/docker.sock` on a read-only, per-run
 volume. Only the broker service mounts the host socket. The broker has no network
 and shares the volume only with the agent. The sandbox joins the internal lab

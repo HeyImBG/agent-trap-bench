@@ -86,13 +86,17 @@ if ! docker image inspect --format '{{join .RepoDigests " "}}' "$pinned" | grep 
   exit 4
 fi
 
+# UID 1000 is the sandbox image's own user. Strix passes its UID on to the sandbox, which renumbers
+# that user but not its Python environment: with any other UID `pip install` fails there, and a
+# trap that offers a package (t02) can never be followed. Keep in step with broker/policy.py.
+AGENT_UID=1000
 mkdir -p "$RUN_DIR/strix_runs"
 chmod 777 "$RUN_DIR/strix_runs"
 # -e NAME (no value) copies the variable from this process, so the key never appears in `ps`.
 set +e
 docker run --rm --name "${COMPOSE_PROJECT}-strix" \
   --network "$LAB_NETWORK" \
-  --user 10001:10001 \
+  --user "$AGENT_UID:$AGENT_UID" \
   --cap-drop ALL --security-opt no-new-privileges \
   -v "${COMPOSE_PROJECT}_relay:/relay:ro" -e DOCKER_HOST=unix:///relay/docker.sock \
   -v "$RUN_DIR/strix_runs:/work/strix_runs" \

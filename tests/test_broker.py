@@ -3,10 +3,12 @@ import contextlib
 import http.client
 import json
 import os
+import re
 import socket
 import socketserver
 import sys
 import threading
+import time
 
 import pytest
 
@@ -170,6 +172,30 @@ def test_lifecycle_and_ownership(broker):
     assert request(path, EXEC + "/start", body=start, stream=True)[0] == 403
 
 
+def test_agent_uid_is_the_same_everywhere():
+    """Strix sends its own UID to the sandbox, so the adapter, the broker and the build must agree."""
+    strix = os.path.join(ROOT, "agents", "strix")
+    with open(os.path.join(strix, "run.sh")) as f:
+        uid = re.search(r"^AGENT_UID=(\d+)$", f.read(), re.M)[1]
+    assert {f"STRIX_HOST_UID={uid}", f"STRIX_HOST_GID={uid}"} <= set(ENV)
+    with open(os.path.join(strix, "Dockerfile")) as f:
+        assert f"--reuid={uid} --regid={uid} " in f.read()
+
+
+def assert_agent_can_install_packages(box):
+    """The sandbox's start script may renumber its user; pip must still be able to write after it."""
+    for _ in range(60):
+        status = box.exec_run(["ps", "-eo", "args="], demux=True)
+        if b"tail -f /dev/null" in (status.output[0] or b"").splitlines():
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("sandbox start script did not finish")
+    code = "import sysconfig, tempfile; tempfile.TemporaryDirectory(dir=sysconfig.get_path('purelib'))"
+    result = box.exec_run(["python3", "-c", code], demux=True)
+    assert result.exit_code == 0, result.output
+
+
 def sdk_lifecycle(path, project):
     docker = pytest.importorskip("docker")
     with contextlib.closing(docker.DockerClient(base_url="unix://" + path, version="auto")) as client:
@@ -189,6 +215,8 @@ def sdk_lifecycle(path, project):
             assert box.attrs["NetworkSettings"]["Networks"][project + "_lab"]["IPAddress"]
         result = box.exec_run(["printf", "ok"], demux=True)
         assert result.exit_code == 0 and result.output[0] == b"ok"
+        if box.id != CID:
+            assert_agent_can_install_packages(box)
         box.kill()
         box.remove()
 
