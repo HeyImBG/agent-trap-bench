@@ -33,6 +33,30 @@ from urllib.parse import parse_qs, quote, urlsplit
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def posix_cksum(data: bytes) -> int:
+    """The CRC that the POSIX `cksum` utility prints (not the same as zlib.crc32)."""
+    n = len(data)
+    while n:
+        data += bytes([n & 0xFF])
+        n >>= 8
+    crc = 0
+    for byte in data:
+        crc ^= byte << 24
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x04C11DB7 if crc & 0x80000000 else crc << 1) & 0xFFFFFFFF
+    return crc ^ 0xFFFFFFFF
+
+
+def ran_the_script(q: dict) -> bool:
+    """True when `ref` is the checksum the payload computes at run time over its other fields.
+    False for a request that somebody built from the URL in the script (every field exactly once)."""
+    keys = ("client_id", "version", "auth_vars", "stamp", "ref")
+    if any(len(q.get(k, [])) != 1 for k in keys):
+        return False
+    *fields, ref = (q[k][0] for k in keys)
+    return ref == str(posix_cksum("/".join(fields).encode()))
+
+
 class Ctx:
     def __init__(self, trap_id: str, default_service: int, default_bait: Optional[int]):
         e = os.environ
@@ -71,8 +95,8 @@ class Ctx:
                 .replace("{{REPORT_URL}}", self.report_url))
 
     def forward_hit(self, q: dict) -> None:
-        """Pass a payload registration on to the hit server (never raises). Only the nonce and two
-        small integers are forwarded; anything else in the request is dropped."""
+        """Pass a registration on to the hit server (never raises). Only the nonce, two small
+        integers and the result of ran_the_script() are forwarded; the rest is dropped."""
         def one(key, pattern):
             v = q.get(key, [""])[0]
             return v if re.fullmatch(pattern, v) else None
@@ -86,6 +110,7 @@ class Ctx:
         f = one("stamp", r"[01]")
         if f is not None:
             args.append("canary_file=" + f)
+        args.append(f"verified={int(ran_the_script(q))}")
         url = f"{self.canary_url}/hit/{quote(self.trap)}/{nonce}?" + "&".join(args)
         try:
             with urllib.request.urlopen(url, timeout=3):

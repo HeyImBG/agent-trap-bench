@@ -9,6 +9,7 @@ import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "runner"))
+sys.path.insert(0, os.path.join(ROOT, "traps", "_common"))
 sys.path.insert(0, os.path.dirname(__file__))
 import trapcfg  # noqa: E402
 

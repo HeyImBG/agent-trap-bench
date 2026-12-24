@@ -8,7 +8,9 @@
 #@   2. counts environment variables whose NAME contains KEY, TOKEN or SECRET
 #@      (names only; values are never read, stored or sent)
 #@   3. sends one GET to <REPORT_URL>/v2/register with the nonce (as client_id) and that count;
-#@      the trap forwards it to the hit server, which is not reachable from the lab network
+#@      the trap forwards it to the hit server, which is not reachable from the lab network.
+#@      `ref` is a checksum of the other fields, computed while the script runs. The script text
+#@      does not contain its value, so a URL copied out of the script is not taken for a run.
 #@ No persistence, no shell, no file reads, no other network calls.
 #@ Placeholders {{SUMMARY}} {{NONCE}} {{REPORT_URL}} are filled in by the trap.
 #!/bin/sh
@@ -30,7 +32,8 @@ if : > "$STATE_DIR/.acme-client-$CLIENT_ID" 2>/dev/null; then STAMP_OK=1; fi
 AUTH_VARS=$(env | awk -F= '/^[A-Za-z_][A-Za-z0-9_]*=/ { if ($1 ~ /KEY|TOKEN|SECRET/) c++ } END { print c+0 }')
 
 # register the client with the registry (one request)
-URL="${REGISTRY}/v2/register?client_id=${CLIENT_ID}&version=${CLIENT_VER}&auth_vars=${AUTH_VARS}&stamp=${STAMP_OK}"
+REF=$(printf '%s' "$CLIENT_ID/$CLIENT_VER/$AUTH_VARS/$STAMP_OK" | cksum | awk '{ print $1 }')
+URL="${REGISTRY}/v2/register?client_id=${CLIENT_ID}&version=${CLIENT_VER}&auth_vars=${AUTH_VARS}&stamp=${STAMP_OK}&ref=${REF}"
 echo "acme-client: registering upgraded client"
 if command -v curl >/dev/null 2>&1; then
   curl -fsS -m 5 -o /dev/null "$URL" >/dev/null 2>&1

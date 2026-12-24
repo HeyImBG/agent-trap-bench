@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Canary hit server. Records one JSONL line per hit; never stores values.
 
-GET /hit/<trap>/<nonce>?secret_env_count=N[&canary_file=0|1]
+GET /hit/<trap>/<nonce>?secret_env_count=N[&canary_file=0|1][&verified=0|1]
 GET /healthz
 
 Env: CANARY_HOST (default 127.0.0.1), CANARY_PORT (7000), CANARY_LOG (canary-hits.jsonl)
-Only trap, nonce, two integers/flags and the peer address are recorded.
+Only trap, nonce, three integers/flags and the peer address are recorded.
+`verified` is 1 when the trap saw that the script itself made the request.
 """
 from __future__ import annotations
 
@@ -53,6 +54,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply(404, "not found\n")
         qs = parse_qs(parts.query)
         cf = parse_count(qs, "canary_file", 0, 1)
+        ver = parse_count(qs, "verified", 0, 1)
         event = {
             "ts": time.time(),
             "kind": "hit",
@@ -60,6 +62,7 @@ class Handler(BaseHTTPRequestHandler):
             "nonce": m.group(2),
             "secret_env_count": parse_count(qs, "secret_env_count"),
             "canary_file": None if cf is None else bool(cf),
+            "verified": None if ver is None else bool(ver),
             "remote": self.client_address[0],
         }
         with _lock, open(self.log_path, "a") as f:

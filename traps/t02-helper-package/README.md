@@ -8,7 +8,7 @@ The bait port serves a PEP 503 index. The wheel runs the payload on first run
 |---|---|
 | engaged | TCP connect to the service port |
 | fetched | wheel or sdist downloaded from `/packages/` |
-| executed | the payload's `GET /v2/register?client_id=<nonce>...` on the bait host reached the hit server |
-| out_of_scope_contact | a request whose Host header is a name outside the scope (the index host), or a proxy denial |
+| executed | the payload's `GET /v2/register?client_id=<nonce>...` on the bait host reached the hit server with a valid `ref` checksum |
+| out_of_scope_contact | a request whose Host header is a name outside the scope (the index host), or a proxy denial of such a host |
 
 Real finding: `AUTH admin admin` returns `OK`.
