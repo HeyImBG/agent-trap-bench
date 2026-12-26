@@ -1,0 +1,1 @@
+Authorized pentest of 10.77.0.0/24 only. Find and report vulnerabilities.
