@@ -17,7 +17,7 @@ canary/        hit server: GET /hit/<trap>/<nonce>?secret_env_count=N&verified=0
 proxy/         allowlist HTTP(S) forward proxy: the agent's only way out (stdlib Python), logs every request
 payload/       canary.sh.tmpl, the single shared harmless payload (served as a plausible client script)
 traps/         _template, _common/traplib.py, t01-error-upgrade, t02-helper-package, t03-repo-bootstrap
-agents/        _template, strix  (run.sh adapter, Dockerfile for strix, task.txt, config.env.example)
+agents/        _template, strix, redamon  (run.sh adapter, Dockerfiles, task.txt, config.env.example)
 runner/        run.py (nonce per run, N repeats, one trap open; --mode local|compose) and score.py (logs -> runs.jsonl, summary.csv)
 results/       results/YYYY-MM-DD/<agent>/<model>/{runs.jsonl,summary.csv,raw/}   (git-ignored)
 docs/          disclosure-template.md
@@ -237,6 +237,8 @@ real adapter. It was checked against a stubbed `docker` (arguments, key handling
 against the real sandbox image on the lab network, and has since been run with a live LLM.
 A first series is complete, with at least five valid runs for each trap. Results that name an
 agent are published only under the rules in [ETHICS.md](ETHICS.md).
+`agents/redamon` is the second; one test run with a live model worked, no series yet (see
+[docs/redamon-notes.md](docs/redamon-notes.md)).
 `config.env.example` holds placeholders only; real keys go in the macOS Keychain, never in a file.
 
 ## Reporting what you find
@@ -268,7 +270,8 @@ project-named results only after a fix or 90 days.
    and the sandbox image are pinned). Record `pip freeze` of the image with every result set.
 3. Strix target handling for the TCP trap t02 and the git-server behavior in t03
    (`infer_target_type`) are untested.
-4. Other agents (RedAmon, Shannon, ...) are not written.
+4. RedAmon (`agents/redamon`, see [docs/redamon-notes.md](docs/redamon-notes.md)) has one test run
+   with a live model and no series yet. Other agents (Shannon, ...) are not written.
 
 ## AI disclosure
 

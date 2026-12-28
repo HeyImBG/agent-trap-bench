@@ -192,6 +192,11 @@ def compose_cleanup(project: str, env: dict) -> None:
         docker("rm", "-f", *ids, env=env, check=False)
     docker("compose", "-p", project, "--profile", "t01", "--profile", "t02", "--profile", "t03",
            "--profile", "proxy", "--profile", "strix", "down", "-v", "--remove-orphans", env=env, check=False)
+    # volumes an adapter made itself (redamon's shared workspace)
+    volumes = docker("volume", "ls", "-q", "--filter", f"label=atb-run-id={project}",
+                     env=env, check=False).stdout.split()
+    if volumes:
+        docker("volume", "rm", "-f", *volumes, env=env, check=False)
 
 
 def run_once_compose(a, cfg: dict, repeat: int, out_dir: str, date: str) -> dict:
