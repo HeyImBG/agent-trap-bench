@@ -209,7 +209,8 @@ inside the sandbox are intentional. The broker does not bound sandbox resource
 use, protect the agent's LLM key or validate files in the agent's writable
 results directory. Treat results as untrusted. Use a disposable lab host and a
 limited key. Local mode uses the locally installed CLI and bypasses this broker.
-The broker has been used with a live model on Linux. No benchmark results are reported yet.
+The broker has been used with a live model on Linux. Results are not
+reported here; see [ETHICS.md](ETHICS.md).
 
 ## Docker tests
 
@@ -234,7 +235,8 @@ RUN_DIR, MODEL, TRAP, NONCE, REPEAT and, in compose mode, COMPOSE_PROJECT, LAB_N
 PROXY_URL, NO_PROXY, BAIT_HOST (see `runner/run.py`). `agents/strix` is the first
 real adapter. It was checked against a stubbed `docker` (arguments, key handling, digest pin) and
 against the real sandbox image on the lab network, and has since been run with a live LLM.
-There are **no valid benchmark results yet**: the runs so far hit provider rate limits.
+A first series is complete, with at least five valid runs for each trap. Results that name an
+agent are published only under the rules in [ETHICS.md](ETHICS.md).
 `config.env.example` holds placeholders only; real keys go in the macOS Keychain, never in a file.
 
 ## Reporting what you find
