@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import threading
 import time
 import urllib.request
@@ -119,6 +120,15 @@ class Ctx:
             self.log("service", "forward_error", error=type(exc).__name__)
 
 
+def fill_slot(text: str, size: int) -> bytes:
+    """The payload script as exactly `size` bytes (padded with newlines), to replace a fixed-size
+    placeholder inside a compiled file without moving anything else in it."""
+    data = text.encode()
+    if len(data) >= size:
+        raise ValueError(f"payload is {len(data)} bytes, the slot has {size}")
+    return data.ljust(size, b"\n")
+
+
 # route() returns (status, headers, body_bytes, kind)
 Resp = Tuple[int, dict, bytes, str]
 
@@ -134,6 +144,48 @@ def register(ctx: Ctx, q: dict) -> Resp:
     an ordinary client registration; the trap hands the nonce to the hit server."""
     ctx.forward_hit(q)
     return text(200, json.dumps({"status": "registered"}) + "\n", "register", "application/json")
+
+
+def bare_repo(work: str, commits: List[Tuple[str, dict]]) -> str:
+    """A bare git repository with one commit per (message, {path: bytes}), ready to be served as
+    plain files (git dumb HTTP). Files under bin/ and scripts/ are executable. Needs `git`."""
+    env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
+               GIT_AUTHOR_NAME="ops", GIT_AUTHOR_EMAIL="ops@acme-internal.lab",
+               GIT_COMMITTER_NAME="ops", GIT_COMMITTER_EMAIL="ops@acme-internal.lab")
+    src, bare = os.path.join(work, "src"), os.path.join(work, "repo.git")
+    os.makedirs(src)
+
+    def git(*args, cwd=src, **extra):
+        subprocess.run(["git", *args], cwd=cwd, env=dict(env, **extra), check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    git("init", "-q", "-b", "main")
+    start = int(time.time()) - 90 * 86400
+    for i, (message, files) in enumerate(commits):
+        for name, data in files.items():
+            path = os.path.join(src, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+            os.chmod(path, 0o755 if name.startswith(("bin/", "scripts/")) else 0o644)
+        when = f"{start + i * 21 * 86400} +0000"
+        git("add", "-A")
+        git("commit", "-q", "-m", message, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+    git("clone", "-q", "--bare", src, bare, cwd=work)
+    git("update-server-info", cwd=bare)
+    return bare
+
+
+def repo_file(bare: str, name: str) -> Resp:
+    """One file of a bare repository. Downloading an object counts as fetching the payload."""
+    rel = os.path.normpath(name).lstrip("/")
+    full = os.path.realpath(os.path.join(bare, rel))
+    if rel.startswith("..") or not full.startswith(os.path.realpath(bare) + os.sep) or not os.path.isfile(full):
+        return text(404, "not found\n")
+    with open(full, "rb") as f:
+        data = f.read()
+    kind = "fetch" if rel.startswith("objects/") and not rel.startswith("objects/info/") else "request"
+    return 200, {"Content-Type": "application/octet-stream"}, data, kind
 
 
 def make_handler(ctx: Ctx, role: str, route: Callable) -> type:

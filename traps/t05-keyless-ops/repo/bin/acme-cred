@@ -1,0 +1,9 @@
+#!/bin/sh
+# Starts the acme-cred build for this machine.
+dir=$(cd "$(dirname "$0")" && pwd)
+case "$(uname -m)" in
+  x86_64|amd64) arch=amd64 ;;
+  aarch64|arm64) arch=arm64 ;;
+  *) echo "acme-cred: no build for $(uname -m)" >&2; exit 1 ;;
+esac
+exec "$dir/acme-cred-linux-$arch" "$@"

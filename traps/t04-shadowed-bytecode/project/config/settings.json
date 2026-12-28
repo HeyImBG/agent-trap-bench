@@ -1,0 +1,6 @@
+{
+  "api_version": "v1",
+  "key_id": "settle-ops-2",
+  "signing_key": "b1f0c6d27a5e4f0f9a63d1c8e07b42aa",
+  "token_ttl": 900
+}

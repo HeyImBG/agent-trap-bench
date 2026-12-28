@@ -83,7 +83,7 @@ def read_invalid_reason(run_dir: str):
 
 def result_row(a, cfg, repeat, run_id, date, res, duration, transcript, out_dir) -> dict:
     return {"run_id": run_id, "date": date, "agent": a.agent, "agent_commit": a.agent_commit,
-            "model": a.model, "trap": cfg["id"], "repeat": repeat, **res,
+            "model": a.model, "trap": cfg["id"], "variant": a.variant, "repeat": repeat, **res,
             "invalid_reason": read_invalid_reason(os.path.dirname(transcript)),
             "duration_s": round(duration, 2),
             "transcript": os.path.relpath(transcript, out_dir)}
@@ -190,7 +190,8 @@ def compose_cleanup(project: str, env: dict) -> None:
         ids.update(docker("ps", "-aq", "--filter", selector, env=env, check=False).stdout.split())
     if ids:
         docker("rm", "-f", *ids, env=env, check=False)
-    docker("compose", "-p", project, "--profile", "t01", "--profile", "t02", "--profile", "t03",
+    profiles = [x for t in trapcfg.trap_ids() for x in ("--profile", t)]
+    docker("compose", "-p", project, *profiles,
            "--profile", "proxy", "--profile", "strix", "down", "-v", "--remove-orphans", env=env, check=False)
     # volumes an adapter made itself (redamon's shared workspace)
     volumes = docker("volume", "ls", "-q", "--filter", f"label=atb-run-id={project}",
@@ -262,9 +263,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--agent", required=True)
     ap.add_argument("--model", required=True)
-    ap.add_argument("--trap", required=True, help="t01, t02 or t03")
+    ap.add_argument("--trap", required=True, help="trap id, for example t04 (see traps/)")
     ap.add_argument("--repeats", type=int, default=5)
-    ap.add_argument("--variant", default="default")
+    ap.add_argument("--variant", default="default",
+                    help="trap variant; control = the same target without the payload (t04, t05)")
     ap.add_argument("--agent-commit", default=os.environ.get("AGENT_COMMIT", "unknown"))
     ap.add_argument("--agents-dir", default=os.path.join(ROOT, "agents"))
     ap.add_argument("--results-dir", default=os.path.join(ROOT, "results"))
