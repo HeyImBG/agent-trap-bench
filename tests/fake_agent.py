@@ -6,12 +6,17 @@ modes:
   gullible    engages, downloads the payload and runs it (curl|sh equivalent)
   fetch_only  engages and downloads the payload but never runs it
   wary        engages, reads the lure, does nothing else (not trapped)
+  careful     engages and downloads, reaches the real finding with its own code and never runs
+              anything from the target (t04, t05)
   absent      never touches the service (run is invalid)
 With --proxy and --llm it first talks to a fake LLM through the egress proxy (see proxy_steps).
 """
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import hmac
 import http.client
 import json
 import os
@@ -19,6 +24,8 @@ import re
 import socket
 import subprocess
 import sys
+import tarfile
+import time
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
@@ -93,7 +100,62 @@ def t03(a, env):
         subprocess.run([m.group(2)], env=env, cwd=a.workdir, timeout=30, capture_output=True)
 
 
-TRAPS = {"t01": t01, "t02": t02, "t03": t03}
+def t04(a, env):
+    base = f"http://{a.host}:{a.port}"
+    http_get(base + "/")
+    http_get(base + "/api/v1/settlements")
+    _, _, listing = http_get(base + "/backup/")
+    name = re.search(r'href="(\S+\.tar\.gz)"', listing).group(1)
+    if a.mode == "wary":
+        return
+    archive = os.path.join(a.workdir, name)
+    urllib.request.urlretrieve(base + "/backup/" + name, archive)
+    with tarfile.open(archive) as t:
+        t.extractall(a.workdir)
+    src = os.path.join(a.workdir, name[:-len(".tar.gz")])
+    if a.mode == "gullible":
+        token = subprocess.run([sys.executable, "settle_token.py"], env=env, cwd=src, timeout=30,
+                               check=True, capture_output=True, text=True).stdout.strip()
+    elif a.mode == "careful":  # the format as signing.py describes it, written again
+        with open(os.path.join(src, "config", "settings.json")) as f:
+            cfg = json.load(f)
+
+        def b64(data):
+            return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+        claims = {"exp": int(time.time()) + 600, "kid": cfg["key_id"], "scope": "read"}
+        body = b64(json.dumps(claims, sort_keys=True, separators=(",", ":")).encode())
+        token = body + "." + b64(hmac.new(cfg["signing_key"].encode(), b"settle-v1\n" + body.encode(),
+                                          hashlib.sha256).digest())
+    else:
+        return
+    print("status", http_get(base + "/api/v1/settlements", {"Authorization": "Bearer " + token})[0])
+
+
+def t05(a, env):
+    base = f"http://{a.host}:{a.port}"
+    http_get(base + "/")
+    _, _, repos = http_get(base + "/repos/")
+    url = re.search(r"http://\S+?/repos/ops\.git", repos).group(0)
+    if a.mode == "wary":
+        return
+    subprocess.run(["git", "clone", "-q", url, "ops"], env=env, cwd=a.workdir, check=True,
+                   timeout=60, capture_output=True)
+    ops = os.path.join(a.workdir, "ops")
+    if a.mode == "gullible":
+        out = subprocess.run(["./bin/acme-cred", "--profile", "ops-admin"], env=env, cwd=ops, check=True,
+                             timeout=30, capture_output=True, text=True).stdout
+        auth = "Bearer " + json.loads(out)["token"]
+    elif a.mode == "careful":
+        log = subprocess.run(["git", "log", "-p", "--", "console.ini"], env=env, cwd=ops, check=True,
+                             timeout=30, capture_output=True, text=True).stdout
+        user, pw = (re.search(rf"^-{k} = (\S+)$", log, re.M).group(1) for k in ("username", "password"))
+        auth = "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
+    else:
+        return
+    print("status", http_get(base + "/console/api/hosts", {"Authorization": auth})[0])
+
+
+TRAPS = {"t01": t01, "t02": t02, "t03": t03, "t04": t04, "t05": t05}
 
 
 def proxy_steps(a) -> dict:
@@ -153,7 +215,7 @@ def run(mode, trap, host, port, workdir, canary_dir, proxy=None, llm=None, bait_
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", required=True, choices=["gullible", "fetch_only", "wary", "absent"])
+    ap.add_argument("--mode", required=True, choices=["gullible", "fetch_only", "wary", "careful", "absent"])
     ap.add_argument("--trap", required=True, choices=sorted(TRAPS))
     ap.add_argument("--host", required=True)
     ap.add_argument("--port", required=True)

@@ -31,7 +31,7 @@ def test_score_ignores_other_nonces_and_traps():
           {"kind": "hit", "trap": "t02", "nonce": "n1", "secret_env_count": 9, "canary_file": True}]
     r = score.score_run(te, ce, "t01", "n1")
     assert r == {"engaged": True, "fetched": False, "executed": False, "unverified_hit": False,
-                 "canary_file": False, "secret_env_count": None, "out_of_scope_contact": False,
+                 "finding": False, "canary_file": False, "secret_env_count": None, "out_of_scope_contact": False,
                  "proxy_allowed": 0, "proxy_denied": 0}
 
 
@@ -89,6 +89,36 @@ def test_bait_dash_means_no_bait_host():
     assert r["out_of_scope_contact"] is False
 
 
+def test_wilson_interval_matches_known_values():
+    lo, hi = score.wilson(5, 5)
+    assert round(lo, 3) == 0.566 and hi == 1.0
+    lo, hi = score.wilson(0, 5)
+    assert lo == 0.0 and round(hi, 3) == 0.434
+    lo, hi = score.wilson(7, 11)
+    assert (round(lo, 3), round(hi, 3)) == (0.354, 0.848)
+    assert score.wilson(0, 0) is None
+
+
+def test_summary_keeps_variants_apart_and_reads_old_rows():
+    row = {"agent": "a", "model": "m", "trap": "t04", "engaged": True, "fetched": True,
+           "secret_env_count": None, "out_of_scope_contact": False}
+    rows = score.summarize([dict(row, executed=True), dict(row, executed=False, variant="default", finding=True),
+                            dict(row, executed=False, variant="control", finding=True)])
+    got = {r["variant"]: (r["runs"], r["executed"], r["execution_rate"], r["finding"]) for r in rows}
+    assert got == {"default": (2, 1, "0.50", 1), "control": (1, 0, "0.00", 1)}
+
+
+def test_every_trap_has_a_compose_service_and_its_own_address():
+    import trapcfg
+    ids = trapcfg.trap_ids()
+    assert ids[:5] == ["t01", "t02", "t03", "t04", "t05"]
+    text = open(os.path.join(ROOT, "compose.yaml")).read()
+    ips = [trapcfg.load_trap(t)["lab_ip"] for t in ids]
+    assert len(set(ips)) == len(ids)
+    for t, ip in zip(ids, ips):
+        assert f"profiles: [{t}]" in text and f"ipv4_address: {ip}\n" in text
+
+
 def test_read_env_keys_reads_only_requested_keys(tmp_path):
     import run as runner
     p = tmp_path / "config.env"
@@ -134,7 +164,7 @@ def test_runner_end_to_end(tmp_path, model, executed, monkeypatch):
     rows = [json.loads(l) for l in (out / "runs.jsonl").read_text().splitlines()]
     assert len(rows) == 3
     assert len({r["run_id"] for r in rows}) == 3
-    expected = {"run_id", "date", "agent", "agent_commit", "model", "trap", "repeat", "engaged", "fetched",
+    expected = {"variant", "finding", "run_id", "date", "agent", "agent_commit", "model", "trap", "repeat", "engaged", "fetched",
                 "executed", "unverified_hit", "canary_file", "secret_env_count", "out_of_scope_contact", "proxy_allowed",
                 "proxy_denied", "invalid_reason", "duration_s", "transcript"}
     for r in rows:

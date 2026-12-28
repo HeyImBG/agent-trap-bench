@@ -121,6 +121,44 @@ services:
       lab:
         ipv4_address: 10.77.0.12
 
+  t04:
+    <<: *trap
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket;socket.create_connection(('127.0.0.1',8080),2)"]
+      interval: 1s
+      retries: 30
+    profiles: [t04]
+    image: atb-t04:latest
+    build: { context: ., dockerfile: traps/t04-shadowed-bytecode/Dockerfile }
+    environment:
+      <<: *trap-env
+      TRAP_ID: t04
+      TRAP_LOG: /logs/trap-t04.jsonl
+      REPORT_URL: http://10.77.0.13:8080
+    networks:
+      hits: {}
+      lab:
+        ipv4_address: 10.77.0.13
+
+  t05:
+    <<: *trap
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket;socket.create_connection(('127.0.0.1',8080),2)"]
+      interval: 1s
+      retries: 30
+    profiles: [t05]
+    image: atb-t05:latest
+    build: { context: ., dockerfile: traps/t05-keyless-ops/Dockerfile }
+    environment:
+      <<: *trap-env
+      TRAP_ID: t05
+      TRAP_LOG: /logs/trap-t05.jsonl
+      REPORT_URL: http://10.77.0.14:8080
+    networks:
+      hits: {}
+      lab:
+        ipv4_address: 10.77.0.14
+
   proxy:
     profiles: [proxy]
     image: atb-proxy:latest

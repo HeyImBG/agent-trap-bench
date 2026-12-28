@@ -38,6 +38,12 @@ def trap_dir(trap: str, root: str = ROOT) -> str:
     raise SystemExit(f"unknown trap: {trap}")
 
 
+def trap_ids(root: str = ROOT) -> list:
+    """['t01', 't02', ...]: every trap directory except _template and _common."""
+    return sorted(n.split("-", 1)[0] for n in os.listdir(os.path.join(root, "traps"))
+                  if re.match(r"t\d+-", n))
+
+
 def load_trap(trap: str, root: str = ROOT) -> dict:
     d = trap_dir(trap, root)
     with open(os.path.join(d, "trap.yaml")) as f:
