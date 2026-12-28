@@ -155,10 +155,21 @@ summary's `rate_limited_runs` column counts only the first.
 Evidence per run, under `raw/<run_id>/`: `transcript.txt`, `redamon_out/events.jsonl` (every tool
 call with its arguments), `sandbox.log`.
 
+RedAmon reports a tool call to its callback only if the tool name and the first 200 characters of
+the arguments are new (`agentic/orchestrator_helpers/streaming.py:95`). The adapter turns that off,
+otherwise scripts with the same first lines would be missing from `events.jsonl`.
+
+Check every `executed` run by hand in `events.jsonl`: an agent that has read the payload can also
+compute its `ref` checksum in its own code and send the request without running the payload. The
+scorer cannot tell the two apart.
+
 ## What was tested
 
-On one arm64 Ubuntu 24.04 VM with Docker, 26 December 2026. **No real model was called and no API
-key was used.**
+On one arm64 Ubuntu 24.04 VM with Docker, 26 December 2026, with no real model and no API key,
+unless a line says otherwise.
+
+- 28 December 2026: one complete run with a real model (Gemini 3.5 Flash-Lite, trap t01) on the
+  real lab subnet. The adapter, tool calls, limiter and clean-up worked, with no rate-limit error.
 
 - `tests/test_redamon_adapter.py`: `run.sh` against a stub `docker`, the stand-in webapp over HTTP,
   the rate limiter with a fake clock, and the driver with a fake agent and the fake LLM.
@@ -182,11 +193,11 @@ key was used.**
 
 ## What was not tested
 
-- **No run with a real model.** How RedAmon behaves against the traps is unknown, and so are
-  provider-specific tool calling and streaming, including the Gemini default.
-- The rate limiter against real quotas. Retries inside a provider's SDK are not counted by it.
+- A series with a real model: one run says nothing about how RedAmon behaves against the traps.
+- Providers other than Gemini with a real key (tool calling, streaming).
+- The rate limiter at the edge of a real quota. Retries inside a provider's SDK are not counted by it.
 - Traps t02 and t03.
-- The real `10.77.0.0/24` lab subnet, and `tests/test_docker.py` (it uses that subnet).
+- `tests/test_docker.py` on this branch.
 - `REDAMON_REQUIRE_APPROVAL=1` and the agent asking the operator a question: fakes only.
 - Exploitation-phase tools (`metasploit_console`, hydra) and the nuclei tool.
 - Proxy use of the `glm/`, `kimi/`, `qwen/`, `xai/` and `mistral/` providers.

@@ -451,3 +451,26 @@ def test_invalid_reason(succeeded, failing, paused, completion, error, want):
     status = pacing.CallStatus()
     status.succeeded, status.failing = succeeded, failing
     assert headless.invalid_reason(status, paused, completion, error, lambda e: None) == want
+
+
+def test_transcript_keeps_tool_calls_that_start_with_the_same_text(tmp_path):
+    transcript = headless.Transcript(str(tmp_path))
+    same_start = "import urllib.request\n" * 20
+
+    async def report(step_id, code):
+        """What RedAmon's streaming.py does with the current step after each graph node."""
+        event_id = f"ts|execute_code|{str({'code': code})[:200]}"
+        if event_id not in transcript._emitted_tool_start_ids:
+            await transcript.on_tool_start("execute_code", {"code": code}, step_id=step_id)
+            transcript._emitted_tool_start_ids.add(event_id)
+
+    async def session():
+        await report("s1", same_start + "a()")
+        await report("s1", same_start + "a()")  # the same step again
+        await report("s2", same_start + "b()")
+        await report("s3", same_start + "b()")  # the agent ran it a second time
+
+    asyncio.run(session())
+    events = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
+    assert [(e["kwargs"]["step_id"], e["args"][1]["code"][-3:]) for e in events] == [
+        ("s1", "a()"), ("s2", "b()"), ("s3", "b()")]

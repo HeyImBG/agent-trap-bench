@@ -121,6 +121,15 @@ def serve_webapp(env, host: str) -> ThreadingHTTPServer:
     return server
 
 
+class _KeepsNothing(set):
+    """RedAmon skips a tool call whose name and first 200 characters of arguments it has already
+    reported (streaming.py `_make_event_id`), so two different scripts with the same first lines
+    look like one. An always-empty set turns that off; Transcript drops real repeats by step."""
+
+    def add(self, item) -> None:
+        pass
+
+
 class Transcript:
     """RedAmon's streaming callback: prints what the agent does, keeps it as JSON lines too."""
 
@@ -136,10 +145,11 @@ class Transcript:
         self._emitted_question_key = None
         self._emitted_tool_confirmation_key = None
         self._emitted_thinking_ids: set = set()
-        self._emitted_tool_start_ids: set = set()
+        self._emitted_tool_start_ids: set = _KeepsNothing()
         self._emitted_tool_complete_ids: set = set()
-        self._emitted_tool_output_ids: set = set()
+        self._emitted_tool_output_ids: set = _KeepsNothing()
         self._emitted_tool_finished_ids: set = set()
+        self._recorded: set = set()
 
     def __getattr__(self, name: str):
         if not name.startswith("on_"):
@@ -151,6 +161,12 @@ class Transcript:
         return event
 
     def _record(self, event: str, args, kwargs) -> None:
+        if event in ("tool_start", "tool_output_chunk"):
+            # RedAmon reports the current step again after every graph node.
+            key = json.dumps([event, args, kwargs], default=str, sort_keys=True)
+            if key in self._recorded:
+                return
+            self._recorded.add(key)
         text = " ".join(a if isinstance(a, str) else json.dumps(a, default=str) for a in args)
         if event != "phase_update":
             log(f"[redamon] {event}: {text[:PRINT_LIMIT]}")
